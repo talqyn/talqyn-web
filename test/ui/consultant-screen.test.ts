@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TalqynConversation, TalqynUiStrings, type TalqynAssistantTurn } from '../../src/consultant-core/index.js';
-import type { TalqynProduct } from '../../src/sdk/index.js';
+import { TalqynDeviceIdentity, type TalqynProduct } from '../../src/sdk/index.js';
 import { isInteractiveEvent } from '../../src/ui/support/dom.js';
 import {
   defineTalqynConsultantElement,
@@ -116,20 +116,61 @@ describe('consultant screen: who owns a turn', () => {
   });
 });
 
+describe('consultant screen: what a settling turn adds', () => {
+  const settlingLines = [
+    ...sseEvent('status', '{"stage":"thinking"}'),
+    ...sseEvent('products', '{"items":[{"talqyn_id":1,"title":"Acer"},{"talqyn_id":2,"title":"Asus"}]}'),
+    ...sseEvent('delta', '{"text":"Take the first one [p:1]."}'),
+    ...sseEvent('follow_ups', '{"items":["And cheaper?"]}'),
+    ...sseEvent('done', '{"session_id":"sess-1"}'),
+  ];
+
+  /** The carousel, the toolbar, and the follow-ups arrive under an answer the shopper is reading: they come in softly rather than in one frame. */
+  it('brings in the carousel, the toolbar, and the follow-ups softly', async () => {
+    const { conversation } = streamingConversation(settlingLines);
+    const { shadow } = mount({ conversation });
+
+    conversation.send('need a laptop for school');
+    expect(await waitUntil(() => !conversation.state.isStreaming), 'the turn never settled').toBe(true);
+    expect(await waitUntil(() => isShown(shadow.querySelector('.tq-suggestions'))), 'no follow-ups').toBe(true);
+
+    for (const selector of ['.tq-product-list', '.tq-toolbar', '.tq-suggestions']) {
+      const element = shadow.querySelector(selector);
+      expect(isShown(element), `${selector} is not shown`).toBe(true);
+      expect(element?.closest('.tq-appear'), `${selector} came in at once`).not.toBeNull();
+    }
+  });
+
+  /** A screen put back on the page over a settled conversation draws it whole: nothing arrived, so nothing fades. */
+  it('draws a settled turn whole', async () => {
+    const { conversation } = streamingConversation(settlingLines);
+    conversation.send('need a laptop for school');
+    expect(await waitUntil(() => !conversation.state.isStreaming), 'the turn never settled').toBe(true);
+
+    const { shadow } = mount({ conversation });
+    expect(isShown(shadow.querySelector('.tq-product-list'))).toBe(true);
+    expect(shadow.querySelector('.tq-turn .tq-appear, .tq-suggestions.tq-appear'), 'a turn drawn whole faded in').toBeNull();
+  });
+});
+
+/** A client whose shopper has a history. The fixtures' own shopper is a guest, who is not offered history at all. */
+function shopperClient(transport: StubTransport = new StubTransport()): ReturnType<typeof TestFixtures.client> {
+  return TestFixtures.client({ transport, credentials: TestFixtures.deviceToken(TalqynDeviceIdentity.persistentAnonymous) });
+}
+
 describe('consultant screen: the bar', () => {
   it('offers the way out the site names, and swaps it with the callbacks', () => {
     const back = vi.fn();
-    const { handle, shadow } = mount({ talqyn: TestFixtures.client({ transport: new StubTransport() }), navigation: TalqynNavigation.back(back) });
+    const { handle, shadow } = mount({ talqyn: shopperClient(), navigation: TalqynNavigation.back(back) });
 
     const leave = visibleButton(shadow, strings.back);
     expect(leave, 'no way back').toBeDefined();
     leave?.click();
     expect(back).toHaveBeenCalledTimes(1);
     expect(visibleButton(shadow, strings.close)).toBeUndefined();
-    expect(
-      visibleButton(shadow, strings.historyTitle)?.closest('.tq-header-side--trailing'),
-      'with a way out, history moves next to a new chat',
-    ).not.toBeNull();
+    const movedHistory = visibleButton(shadow, strings.historyTitle);
+    expect(movedHistory, 'history is gone').toBeDefined();
+    expect(movedHistory?.closest('.tq-header-side--trailing'), 'with a way out, history moves next to a new chat').not.toBeNull();
 
     const close = vi.fn();
     handle.update({ navigation: TalqynNavigation.close(close) });
@@ -139,8 +180,34 @@ describe('consultant screen: the bar', () => {
     expect(back).toHaveBeenCalledTimes(1);
   });
 
+  /** History is for a shopper the site knows. The site says when there is one, and may change its mind while the screen is up. */
+  it('offers history only while the site says so', () => {
+    const { handle, shadow } = mount({ talqyn: shopperClient(), showsHistory: false });
+    expect(visibleButton(shadow, strings.historyTitle), 'signed out').toBeUndefined();
+
+    handle.update({ showsHistory: true });
+    expect(visibleButton(shadow, strings.historyTitle), 'signed in').toBeDefined();
+
+    handle.update({ showsHistory: false, navigation: TalqynNavigation.close(() => {}) });
+    expect(visibleButton(shadow, strings.historyTitle), 'signed out again').toBeUndefined();
+  });
+
+  /** A guest has no history — the server refuses the list — so the button that would open an error is not there, and comes back with a shopper. */
+  it('does not offer history to a guest', async () => {
+    const talqyn = TestFixtures.client({ transport: new StubTransport() });
+    const { handle, shadow } = mount({ talqyn, showsHistory: true });
+    expect(visibleButton(shadow, strings.historyTitle), 'a guest is offered history').toBeUndefined();
+
+    talqyn.setIdentity(TalqynDeviceIdentity.persistentAnonymous);
+    handle.conversation.refreshIdentity();
+    expect(
+      await waitUntil(() => visibleButton(shadow, strings.historyTitle) !== undefined),
+      'history did not come back',
+    ).toBe(true);
+  });
+
   it('has no way out on a page of its own: history takes the leading slot', () => {
-    const { shadow } = mount({ talqyn: TestFixtures.client({ transport: new StubTransport() }) });
+    const { shadow } = mount({ talqyn: shopperClient() });
 
     expect(visibleButton(shadow, strings.back)).toBeUndefined();
     expect(visibleButton(shadow, strings.close)).toBeUndefined();
@@ -211,6 +278,40 @@ describe('consultant screen: the conversation', () => {
     const clicks = () => transport.sent.filter((sent) => sent.path.endsWith('/events/product-click'));
     expect(await waitUntil(() => clicks().length === 2), 'the clicks were not reported').toBe(true);
     expect(clicks()[0]?.bodyText).toContain('7');
+  });
+
+  /** A product opened from the comparison is a click on the turn's product like any other, and is reported like one. */
+  it('reports a product opened from the comparison as a click', async () => {
+    const transport = new StubTransport();
+    transport.enqueueStream([
+      ...sseEvent('products', '{"search_id":"srch-1","items":[{"talqyn_id":1,"title":"Acer"},{"talqyn_id":2,"title":"Asus"}]}'),
+      ...sseEvent('delta', '{"text":"Compared the two laptops"}'),
+      ...sseEvent(
+        'action',
+        '{"type":"show_comparison","table":{"talqyn_ids":[1,2],"titles":["Acer","Asus"],"rows":[{"label":"Screen","values":["15","14"]}]}}',
+      ),
+      ...sseEvent('done', '{"session_id":"sess-1"}'),
+    ]);
+    transport.enqueue('{}');
+    const talqyn = await TestFixtures.preparedClient(transport);
+    const onOpenProduct = vi.fn<(product: TalqynProduct) => void>();
+    const { handle, shadow } = mount({ talqyn, onOpenProduct });
+
+    handle.conversation.send('which laptop');
+    expect(await waitUntil(() => !handle.conversation.state.isStreaming)).toBe(true);
+    expect(await waitUntil(() => isShown(shadow.querySelector('.tq-action'))), 'no comparison offered').toBe(true);
+    shadow.querySelector<HTMLElement>('.tq-action')?.click();
+
+    const cards = [...shadow.querySelectorAll<HTMLElement>('button.tq-comparison-card')];
+    expect(cards.length, 'the comparison never came up').toBe(2);
+    cards[1]?.click();
+    expect(onOpenProduct).toHaveBeenCalledTimes(1);
+    expect(onOpenProduct.mock.calls[0]?.[0].talqynId).toBe(2);
+
+    const clicks = () => transport.sent.filter((sent) => sent.path.endsWith('/events/product-click'));
+    expect(await waitUntil(() => clicks().length === 1), 'the click was not reported').toBe(true);
+    expect(clicks()[0]?.bodyText).toContain('srch-1');
+    expect(clicks()[0]?.bodyJson['talqyn_id']).toBe(2);
   });
 
   it('asks a question that settled out of sight once the screen shows, and keeps a dismissed one in the transcript', async () => {
@@ -335,11 +436,13 @@ describe('consultant screen: adapting to the box the site gives it', () => {
 
   it('opens history over a backdrop that closes it', async () => {
     const transport = new StubTransport();
+    transport.enqueueDeviceToken();
     transport.enqueue('[]');
-    const talqyn = await TestFixtures.preparedClient(transport);
-    const { shadow } = mount({ talqyn });
+    const { shadow } = mount({ talqyn: shopperClient(transport) });
 
-    visibleButton(shadow, strings.historyTitle)?.click();
+    const history = visibleButton(shadow, strings.historyTitle);
+    expect(history, 'no way into history').toBeDefined();
+    history?.click();
     const presentation = shadow.querySelector('.tq-layer .tq-presentation');
     expect(presentation?.querySelector('.tq-fullscreen'), 'history never came up').not.toBeNull();
     const backdrop = presentation?.querySelector<HTMLElement>('.tq-backdrop');

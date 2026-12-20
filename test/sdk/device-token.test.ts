@@ -112,8 +112,33 @@ describe('device token', () => {
     expect(talqyn.currentUserId()).toBe(identifier);
   });
 
-  it('refuses a user id that is not a UUID', () => {
-    expect(() => TalqynDeviceIdentity.user('42')).toThrowError(/UUID/);
+  /** The id is the storefront's own: an account id that is not a UUID goes out exactly as given. */
+  it('sends a user id in the storefront format as it is', async () => {
+    const transport = new StubTransport();
+    const identifier = '5ebd09d144a7d1cac29db19D';
+    transport.enqueueDeviceToken({ userId: identifier });
+    transport.enqueue(emptySearch);
+
+    const talqyn = TestFixtures.client({
+      transport,
+      credentials: TestFixtures.deviceToken(TalqynDeviceIdentity.user(identifier)),
+    });
+    await talqyn.search.search('iphone');
+
+    expect(transport.sent[0]?.bodyJson['user_id']).toBe(identifier);
+    expect(talqyn.currentUserId()).toBe(identifier);
+  });
+
+  it('tells apart ids that differ only by case, unless they are UUIDs', () => {
+    expect(TalqynDeviceIdentity.user('Buyer-9').equals(TalqynDeviceIdentity.user('buyer-9'))).toBe(false);
+    const uuid = crypto.randomUUID();
+    expect(TalqynDeviceIdentity.user(uuid.toUpperCase()).equals(TalqynDeviceIdentity.user(uuid))).toBe(true);
+  });
+
+  it('refuses a user id the server would not accept', () => {
+    for (const malformed of ['', 'buyer@example.com', 'a b', 'x'.repeat(129)]) {
+      expect(() => TalqynDeviceIdentity.user(malformed)).toThrowError(/shopper id/);
+    }
   });
 
   /** The persistent anonymous id must survive a reload: chat history hangs on it. */

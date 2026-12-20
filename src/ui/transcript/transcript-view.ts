@@ -1,4 +1,4 @@
-import { h, isEditingTarget, reorderChildren } from '../support/dom.js';
+import { fadeIn, h, isEditingTarget, reorderChildren } from '../support/dom.js';
 import { prefersReducedMotion } from '../support/platform.js';
 import type { TalqynTranscriptAnchor, TalqynTranscriptRow, TalqynTurnRow } from './rows.js';
 
@@ -86,13 +86,30 @@ export class TalqynTranscriptView {
    * How much of the transcript's bottom is covered by the composer floating over it. The transcript runs
    * the full height of the screen — content passes under the glass — so the last row needs this much room
    * below it to be readable, and the pin's reserve never falls under it.
+   *
+   * It changes with the composer — a second line of a question — and with an on-screen keyboard the site
+   * lifts the composer over. A shopper at the end of the transcript stays at its end: the last answer moves
+   * up rather than disappearing under the composer, and comes back down with it, with no room left over.
+   * One reading somewhere above is left where they are, and a pinned question keeps its place.
    */
   set bottomReserve(value: number) {
     if (Math.abs(value - this.bottomReserveValue) < 0.5) return;
+    // Where the end was is judged against the room as it was: against the new one, the composer has
+    // already covered it.
+    const wasAtEnd =
+      this.anchoredId === undefined &&
+      this.turnRows.length > 0 &&
+      this.contentBottomOffset() - this.element.scrollTop <= BOTTOM_PROXIMITY;
     this.bottomReserveValue = value;
-    this.setReserve(Math.max(this.reserveHeight, value));
-    this.applyAnchor();
-    this.trimReserveIfPossible();
+    if (wasAtEnd) {
+      this.setReserve(value);
+      const target = this.contentBottomOffset();
+      if (Math.abs(this.element.scrollTop - target) > 0.5) this.element.scrollTop = target;
+    } else {
+      this.setReserve(Math.max(this.reserveHeight, value));
+      this.applyAnchor();
+      this.trimReserveIfPossible();
+    }
     this.refreshPinnedState();
   }
 
@@ -130,12 +147,15 @@ export class TalqynTranscriptView {
       if (entry.kind === 'assistant') entry.view.dispose();
       this.views.delete(id);
     }
+    const followUpsAppeared =
+      suggestions !== undefined && anchor === 'keep' && this.turnRows.length > 0 && !this.suggestions?.element.isConnected;
     if (suggestions) {
       this.suggestions ??= this.factory.suggestions();
       this.suggestions.update(suggestions);
       elements.push(this.suggestions.element);
     }
     reorderChildren(this.rowsContainer, elements);
+    if (followUpsAppeared && this.suggestions) fadeIn(this.suggestions.element);
     this.turnRows = turnRows;
 
     if (turnRows.length === 0) {

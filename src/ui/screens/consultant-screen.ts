@@ -63,6 +63,8 @@ export class TalqynConsultantScreen {
   private readonly strings: TalqynUiStrings;
   private readonly rowBuilder: TalqynTranscriptRowBuilder;
   private readonly clarifyPresentation = new TalqynClarifyPresentation();
+  /** Closes the history list while it is open. */
+  private closeHistory: (() => void) | undefined;
   private readonly header: TalqynHeaderView;
   private readonly stage: HTMLDivElement;
   private readonly emptyState: HTMLDivElement;
@@ -215,6 +217,7 @@ export class TalqynConsultantScreen {
     const isEmpty = state.turns.length === 0;
 
     this.setEmptyStateVisible(isEmpty);
+    this.applyHistory();
     this.header.setActionsEnabled(!state.isStreaming && !state.isRestoring);
     this.composer.setStreaming(state.isStreaming);
     if (this.composer.text !== state.draft) this.composer.setText(state.draft);
@@ -470,7 +473,7 @@ export class TalqynConsultantScreen {
       onRedirect: (query) => this.config.callbacks().onOpenSearch?.(query),
       onFilters: (filters, question) =>
         this.config.callbacks().onApplyFilters?.(TalqynActionFilters.criteria(filters, { query: question })),
-      onComparison: (table) => this.openComparison(table),
+      onComparison: (table, turnId) => this.openComparison(table, turnId),
       onSubmitClarify: (answer, turnId) => this.conversation.submitClarify(turnId, answer),
       onClarifyDraft: (draft, turnId) => this.conversation.setClarifyDraft(turnId, draft),
       onRate: (rating, reasons, turnId) => {
@@ -485,8 +488,21 @@ export class TalqynConsultantScreen {
     };
   }
 
+  /** What of the bar the site decides: the way out, and whether history is offered. */
   private applyNavigation(): void {
     this.header.setNavigation(this.config.callbacks().navigation?.kind);
+    this.applyHistory();
+  }
+
+  private applyHistory(): void {
+    const showsHistory = this.showsHistory;
+    this.header.setHistoryVisible(showsHistory);
+    if (!showsHistory) this.closeHistory?.();
+  }
+
+  /** History is offered when the site wants it shown and there is one to show: a guest has none. */
+  private get showsHistory(): boolean {
+    return (this.config.callbacks().showsHistory ?? true) && this.conversation.state.keepsHistory;
   }
 
   private leave(): void {
@@ -527,10 +543,11 @@ export class TalqynConsultantScreen {
   }
 
   private openHistory(): void {
-    if (this.conversation.state.isStreaming) return;
+    if (!this.showsHistory || this.conversation.state.isStreaming) return;
     this.composer.blur();
     let presentation: TalqynPresentation | undefined;
     const close = (): void => {
+      if (this.closeHistory === close) this.closeHistory = undefined;
       this.closers.delete(close);
       presentation?.dismiss();
       screen.dispose();
@@ -548,10 +565,11 @@ export class TalqynConsultantScreen {
       onClose: close,
     });
     this.closers.add(close);
+    this.closeHistory = close;
     presentation = this.host.overlay.present(screen.element, { backdrop: true, onDismissRequest: close });
   }
 
-  private openComparison(table: TalqynComparisonTable): void {
+  private openComparison(table: TalqynComparisonTable, turnId: string): void {
     let presentation: TalqynPresentation | undefined;
     const close = (): void => {
       this.closers.delete(close);
@@ -567,6 +585,8 @@ export class TalqynConsultantScreen {
       imageLoader: this.config.imageLoader,
       onOpenProduct: (product) => {
         close();
+        const turn = this.conversation.assistantTurn(turnId);
+        if (turn) this.conversation.trackProductTap(product, turn);
         this.config.callbacks().onOpenProduct?.(product);
       },
       onClose: close,

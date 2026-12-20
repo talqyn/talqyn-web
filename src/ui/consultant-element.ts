@@ -26,13 +26,22 @@ export interface TalqynConsultantHandle {
   /**
    * Swaps callbacks. Only the keys passed change: `{ onOpenProduct }` keeps the rest, and a key passed as
    * `undefined` removes that callback. A framework that builds new closures on every render passes them here.
+   * It is also where history is turned on and off as the shopper signs in and out: `{ showsHistory }`.
    */
   update(callbacks: TalqynConsultantCallbacks): void;
   /** Takes the screen off the page for good: an answer still streaming is stopped. */
   destroy(): void;
 }
 
-const callbackKeys = ['onOpenProduct', 'onOpenSearch', 'onApplyFilters', 'onRate', 'renderProductCard', 'navigation'] as const;
+const callbackKeys = [
+  'onOpenProduct',
+  'onOpenSearch',
+  'onApplyFilters',
+  'onRate',
+  'renderProductCard',
+  'navigation',
+  'showsHistory',
+] as const;
 
 function callbacksOf(source: TalqynConsultantCallbacks): TalqynConsultantCallbacks {
   const callbacks: Record<string, unknown> = {};

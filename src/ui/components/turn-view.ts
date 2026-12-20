@@ -14,7 +14,7 @@ import type {
   TalqynFeedbackReason,
   TalqynProduct,
 } from '../../sdk/index.js';
-import { button, h, iconSlot, reorderChildren, setHidden, setIcon, setText } from '../support/dom.js';
+import { button, fadeIn, h, iconSlot, reorderChildren, setHidden, setIcon, setText } from '../support/dom.js';
 import { tapFeedback } from '../support/platform.js';
 import type { TalqynTheme } from '../theme.js';
 import type {
@@ -35,7 +35,7 @@ export interface TalqynTurnActions {
   onRetry(turnId: string): void;
   onRedirect(query: string): void;
   onFilters(filters: TalqynActionFilters, question: string): void;
-  onComparison(table: TalqynComparisonTable): void;
+  onComparison(table: TalqynComparisonTable, turnId: string): void;
   onSubmitClarify(answer: string, turnId: string): void;
   onClarifyDraft(draft: TalqynClarifyDraft, turnId: string): void;
   onRate(rating: TalqynAnswerRating | undefined, reasons: readonly TalqynFeedbackReason[], turnId: string): void;
@@ -461,6 +461,9 @@ export class TalqynTurnView {
   }
 
   update(row: TalqynTurnRow): void {
+    const isShown = this.row !== undefined;
+    const hadProductList = !isHidden(this.productList.element);
+    const hadFollowGroup = !isHidden(this.followGroup);
     this.row = row;
 
     setHidden(this.status.element, row.stage === undefined);
@@ -471,7 +474,7 @@ export class TalqynTurnView {
     setHidden(this.typing, !(row.isStreaming && row.blocks.length > 0));
 
     this.productList.update(row.productSections, (product) => this.handlers.onTapProduct(product, row.turnId));
-    this.updateActions(row.actions, row.question);
+    this.updateActions(row.actions, row.question, row.turnId);
     this.updateClarify(row.clarify, row.turnId);
     setHidden(this.redirect, row.redirectQuery === undefined);
     this.updateNotice(row.notice);
@@ -488,6 +491,11 @@ export class TalqynTurnView {
         isHidden(this.notice) &&
         isHidden(this.toolbar.element),
     );
+
+    if (isShown) {
+      if (!hadProductList && !isHidden(this.productList.element)) fadeIn(this.productList.element);
+      if (!hadFollowGroup && !isHidden(this.followGroup)) fadeIn(this.followGroup);
+    }
   }
 
   dispose(): void {
@@ -531,7 +539,7 @@ export class TalqynTurnView {
     this.handlers.onTapProduct(product, row.turnId);
   }
 
-  private updateActions(actions: readonly TalqynTurnAction[], question: string): void {
+  private updateActions(actions: readonly TalqynTurnAction[], question: string, turnId: string): void {
     setHidden(this.actions, actions.length === 0);
     const key = JSON.stringify([question, actions.map((action) => [action.type, action.summary])]);
     if (key === this.actionsKey) return;
@@ -554,7 +562,7 @@ export class TalqynTurnView {
         element.addEventListener('click', () => {
           tapFeedback(theme);
           if (action.type === 'filters') this.handlers.onFilters(action.filters, question);
-          else this.handlers.onComparison(action.table);
+          else this.handlers.onComparison(action.table, turnId);
         });
         return element;
       }),

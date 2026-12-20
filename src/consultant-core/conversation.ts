@@ -43,6 +43,12 @@ export interface TalqynConversationState {
    * is for a screen that also wants to say so. Cleared by the next rating.
    */
   readonly feedbackFailure: TalqynError | undefined;
+  /**
+   * Whether the shopper the client acts as has a chat history: `false` for a guest, whose conversations
+   * are kept for nobody and whose list of chats the server refuses. A screen offers history only while
+   * this is `true`. As of the last `refreshIdentity`.
+   */
+  readonly keepsHistory: boolean;
 }
 
 function normalized(text: string): string {
@@ -66,6 +72,7 @@ export const TalqynConversationState = {
       productsById: new Map(),
       restoreFailure: undefined,
       feedbackFailure: undefined,
+      keepsHistory: true,
     }) as TalqynConversationState;
   },
 
@@ -182,6 +189,7 @@ export class TalqynConversation {
   constructor(talqyn: Talqyn, options: TalqynConversationOptions = {}) {
     this.talqyn = talqyn;
     this.maxFollowUps = Math.max(0, options.maxFollowUps ?? TalqynConversationLimits.maxFollowUps);
+    this.syncKeepsHistory(talqyn.currentIdentity());
   }
 
   // MARK: State
@@ -683,9 +691,13 @@ export class TalqynConversation {
    * Compares the identity as the site set it, not the shopper id: the id reads as a local UUID before the
    * first token and as the server's form after it, and a screen coming back must not mistake that for a
    * different shopper.
+   *
+   * It also brings `state.keepsHistory` up to date, so call it after `setIdentity` as well when the screen
+   * is already up.
    */
   refreshIdentity(): void {
     const current = this.talqyn.currentIdentity();
+    this.syncKeepsHistory(current);
     const previous = this.identitySnapshot;
     if (!previous) {
       this.identitySnapshot = current;
@@ -694,6 +706,11 @@ export class TalqynConversation {
     if (previous.equals(current) || this.state.isStreaming) return;
     this.identitySnapshot = current;
     this.reset();
+  }
+
+  private syncKeepsHistory(identity: TalqynDeviceIdentity): void {
+    const keepsHistory = identity.kind !== 'guest';
+    if (this.state.keepsHistory !== keepsHistory) this.store.update((state) => ({ ...state, keepsHistory }));
   }
 }
 

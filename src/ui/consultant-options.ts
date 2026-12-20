@@ -45,7 +45,7 @@ export const TalqynNavigation = {
  * product cards it does not own.
  *
  * Every screen the SDK can draw on its own — comparison, history, clarify — it draws. What leads out of the
- * consultant — a product page, the search results — belongs to the site. Every callback can be swapped
+ * consultant — a product page, the search results — belongs to the site. Everything here can be swapped
  * after the screen is up, with `update`.
  */
 export interface TalqynConsultantCallbacks {
@@ -69,6 +69,17 @@ export interface TalqynConsultantCallbacks {
   readonly renderProductCard?: TalqynProductCardRenderer | undefined;
   /** The way out of the screen; see {@link TalqynNavigation}. */
   readonly navigation?: TalqynNavigation | undefined;
+  /**
+   * Whether the bar offers chat history. Defaults to `true`.
+   *
+   * For a guest the bar never offers it, whatever this says: a guest has no history, and the button would
+   * open an error. This is for the shopper who does have one — a persistent anonymous id keeps a history
+   * too — and whom the site would rather not show it to: pass `false` while nobody is signed in and `true`
+   * once somebody is. It sits with the callbacks because it changes the same way — with `update`, while
+   * the screen is up. Turning it off also closes the history list if it is open. It hides the button only:
+   * what the server keeps follows the identity, not this flag.
+   */
+  readonly showsHistory?: boolean | undefined;
 }
 
 /** What the consultant screen looks like and says, apart from the conversation behind it. */

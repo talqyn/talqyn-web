@@ -57,6 +57,11 @@ export class TalqynHeaderView {
     else this.trailing.insertBefore(this.history, this.newChat);
   }
 
+  /** Shows or removes history. Hidden, it stays hidden wherever {@link setNavigation} moves it. */
+  setHistoryVisible(visible: boolean): void {
+    setHidden(this.history, !visible);
+  }
+
   setNewChatVisible(visible: boolean): void {
     setHidden(this.newChat, !visible);
   }

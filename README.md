@@ -153,13 +153,17 @@ the page. When the shopper signs in or out, tell the client:
 ```ts
 import { TalqynDeviceIdentity } from '@talqyn/web';
 
-talqyn.setIdentity(TalqynDeviceIdentity.user(accountUuid)); // signed in: history follows the account
+talqyn.setIdentity(TalqynDeviceIdentity.user(accountId)); // signed in: history follows the account
 talqyn.setIdentity(TalqynDeviceIdentity.persistentAnonymous); // back to this browser's anonymous shopper
 talqyn.setIdentity(TalqynDeviceIdentity.guest); // no history is kept; the consultant still works
 ```
 
-For a signed-in shopper, pass the same UUID every time — the account's id from
-your backend, say; `user` takes a UUID only, so map a CRM number to one first. Skip
+For a signed-in shopper, pass the same id every time — the account's id from
+your backend, in your own format: 1 to 128 characters of `[A-Za-z0-9._:-]`. Nobody
+confirms this id, so a shopper's history is protected only by the id being
+impossible to guess, and that is yours to ensure: a random id (a UUID, an opaque
+account id) is fine, an enumerable one such as a CRM number lets anyone who
+substitutes it read another shopper's chats — map it to a random id first. Skip
 the call when the account changes, and the next conversation lands in the previous
 shopper's history.
 
@@ -503,6 +507,7 @@ What you can set:
 | `strings` | the en/ru/kk copy, any line replaceable: `{ ...TalqynUiStrings.en, placeholder: '…' }` |
 | `showsHeader` | `false` keeps your own header; "new conversation" is then `conversation.reset()`, and history is `mountTalqynChatHistory` |
 | `showsPoweredBy` | `false` removes "Powered by Talqyn" from the empty screen |
+| `showsHistory` | `false` removes the history button from the header — for a shopper who is not signed in. Changes with the callbacks: `handle.update({ showsHistory: isSignedIn })`. For a guest the button is hidden by itself: a guest has no history |
 | `priceFormatter` | `449 990 ₸` by default |
 | `imageLoader` | your CDN's resized image addresses in place of the originals |
 | `layout` | the element width where the roomy shape starts, 640 px by default — or one shape, pinned |
@@ -523,7 +528,7 @@ What you can set:
 - **Styles stay apart.** The screen lives in a shadow root: the page's CSS does not
   get in, and the theme is the way to dress it.
 - **The screen's lifetime.** `mountTalqynConsultant` returns a handle: `update(…)`
-  swaps the callbacks, `destroy()` takes the screen down. Taking the element off the
+  swaps the callbacks and `showsHistory`, `destroy()` takes the screen down. Taking the element off the
   page stops an answer in flight; moving it or hiding it does not.
 - **Dark mode, wide screens, and accessibility** come with the screen: the second
   palette follows `prefers-color-scheme`, the conversation keeps to a readable column
@@ -574,7 +579,7 @@ Errors come as `TalqynError`, with the kind of failure in `error.kind`:
 | `rateLimited` | too many requests for now |
 | `server` | Talqyn cannot answer right now |
 | `deviceTokensNotConfigured` / `deviceTokensUnavailable` | the storefront is not set up on Talqyn's side: a matter for support, not a retry |
-| `invalidConfiguration` | an empty client key or storefront slug, a `baseUrl` that does not parse, or a shopper id that is not a UUID |
+| `invalidConfiguration` | an empty client key or storefront slug, a `baseUrl` that does not parse, or a shopper id outside 1–128 characters of `[A-Za-z0-9._:-]` |
 | `transport` | the network — or CORS, which the page cannot tell apart from it |
 | `decoding` / `encoding` | the response, the request |
 | `cancelled` | the request was aborted through its `AbortSignal` |

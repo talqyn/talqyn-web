@@ -140,3 +140,13 @@ export function uniqueId(prefix: string): string {
   idCounter += 1;
   return `${prefix}-${idCounter}`;
 }
+
+/**
+ * Brings an element that has just been shown in from transparent: for what appears on its own, under
+ * the shopper's eyes, rather than by their doing. Under reduced motion the stylesheet makes it a no-op.
+ */
+export function fadeIn(element: HTMLElement): void {
+  element.classList.remove('tq-appear');
+  void element.offsetWidth;
+  element.classList.add('tq-appear');
+}

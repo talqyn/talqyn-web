@@ -303,6 +303,9 @@ export const consultantCss = `
   overflow-wrap: anywhere;
   color: var(--tq-text-secondary);
 }
+/* A carousel's titles take two lines each, however long: the ratings and the prices then stand on one
+   line along the row, whatever each tile says under its price */
+.tq-card--compact .tq-card-title { min-height: 32px; min-height: 2lh; }
 .tq-card[data-out-of-stock] .tq-card-title, .tq-card[data-out-of-stock] .tq-price { color: var(--tq-text-tertiary); }
 .tq-rating { display: flex; align-items: center; gap: 4px; min-height: 18px; }
 .tq-rating-score { color: var(--tq-text-secondary); }
@@ -334,7 +337,9 @@ export const consultantCss = `
   scrollbar-width: none;
 }
 .tq-carousel::-webkit-scrollbar { display: none; }
-.tq-carousel-track { display: flex; align-items: flex-start; gap: 10px; width: max-content; padding: 0 var(--tq-margin); }
+/* The SDK's tiles are stretched to the tallest of the row; a site's card stands at its own height */
+.tq-carousel-track { display: flex; align-items: stretch; gap: 10px; width: max-content; padding: 0 var(--tq-margin); }
+.tq-carousel-track > .tq-site-card { align-self: flex-start; }
 /* With a mouse there is no swipe: the scrollbar stays, thin */
 @media (hover: hover) and (pointer: fine) {
   .tq-carousel { scrollbar-width: thin; padding-bottom: 6px; }

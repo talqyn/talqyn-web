@@ -4,9 +4,12 @@
  * scroll together with the values by construction rather than by mirroring two scroll views.
  */
 export const comparisonCss = `
+/* The switch is written out whole and the title gives way to it: a switch cut short ("Тек айырмашыл…")
+   does not say what it switches. The sides share what is left equally, so the title stands in the middle
+   while there is room for both, moves aside when there is not, and is itself what gets cut. */
 .tq-screen-header.tq-comparison-header {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr);
   align-items: center;
   column-gap: 8px;
   padding: 0 6px 0 var(--tq-margin);

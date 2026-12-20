@@ -3,7 +3,13 @@ import { TalqynError } from './networking/error.js';
 
 const inspectCustom = Symbol.for('nodejs.util.inspect.custom');
 
-/** The UUID of a named shopper, kept off the object so that printing it cannot show it. */
+/**
+ * What the server accepts as a shopper id: 1 to 128 characters of `[A-Za-z0-9._:-]`. Checked here so
+ * that a malformed id fails where the site passes it, not as a `422` on the first request.
+ */
+const shopperIdPattern = /^[A-Za-z0-9._:-]{1,128}$/;
+
+/** The id of a named shopper, kept off the object so that printing it cannot show it. */
 const shopperIds = new WeakMap<TalqynDeviceIdentity, string>();
 
 /** Which kind of {@link TalqynDeviceIdentity} a value is. */
@@ -16,13 +22,14 @@ export type TalqynDeviceIdentityKind = 'guest' | 'persistentAnonymous' | 'user';
  * conversations stay anonymous for ever — whereas a named shopper gets a history that reopens under
  * the same id on the next visit. This is why the id **must survive a reload**.
  *
- * The server accepts UUIDs only. The id is asserted by the device and confirmed by nobody, so being
- * unguessable is the only thing protecting somebody else's conversations: an enumerable id such as a
- * CRM row number would expose other shoppers' history by iteration. A CRM identifier therefore does
- * not belong here — if history has to follow a shopper across devices, map your own id to a stable
- * UUID on your backend and pass it through {@link TalqynDeviceIdentity.user}.
+ * A named shopper's id is yours, in your own format. It is asserted by the device and confirmed by
+ * nobody, so being unguessable is the only thing protecting somebody else's conversations — and
+ * choosing such an id is the storefront's responsibility. A random one (a UUID, an opaque account id)
+ * is fine; an enumerable one such as a CRM row number exposes other shoppers' history to anyone who
+ * substitutes it. If your account ids are enumerable, map each to a stable random id on your backend
+ * and pass that through {@link TalqynDeviceIdentity.user}.
  *
- * A shopper's UUID is what their history is read under, so it stays out of print the way the client
+ * A shopper's id is what their history is read under, so it stays out of print the way the client
  * secret does: a named identity prints as `user(***)`.
  */
 export class TalqynDeviceIdentity {
@@ -38,14 +45,20 @@ export class TalqynDeviceIdentity {
   ) {}
 
   /**
-   * An explicit shopper UUID, for example one handed out by your backend after sign-in.
+   * An explicit shopper id, for example the account's id from your backend after sign-in: 1 to 128
+   * characters of `[A-Za-z0-9._:-]`.
    *
-   * @throws {TalqynError} `invalidConfiguration` when `id` is not a UUID.
+   * A UUID is lowercased, as the server does, so that one account written two ways stays one
+   * shopper. Any other id is sent exactly as given and is case-sensitive.
+   *
+   * @throws {TalqynError} `invalidConfiguration` when `id` has another form.
    */
   static user(id: string): TalqynDeviceIdentity {
-    if (!isUuid(id)) throw TalqynError.invalidConfiguration('a shopper id must be a UUID');
+    if (typeof id !== 'string' || !shopperIdPattern.test(id)) {
+      throw TalqynError.invalidConfiguration('a shopper id must be 1 to 128 characters of [A-Za-z0-9._:-]');
+    }
     const identity = new TalqynDeviceIdentity('user');
-    shopperIds.set(identity, id.toLowerCase());
+    shopperIds.set(identity, isUuid(id) ? id.toLowerCase() : id);
     return identity;
   }
 
@@ -71,7 +84,7 @@ Object.defineProperty(TalqynDeviceIdentity.prototype, inspectCustom, {
   },
 });
 
-/** The UUID a `user` identity names. Internal: the one place the UUID is read back. */
+/** The id a `user` identity names. Internal: the one place the id is read back. */
 export function shopperIdOf(identity: TalqynDeviceIdentity): string | undefined {
   return shopperIds.get(identity);
 }

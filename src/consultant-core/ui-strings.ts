@@ -78,6 +78,7 @@ export interface TalqynUiStrings {
   readonly send: string;
   readonly stop: string;
   readonly answerReady: string;
+  /** @deprecated Not shown: a product card without a rating has no rating line. */
   readonly noReviews: string;
   readonly historyTitle: string;
   readonly historyEmpty: string;

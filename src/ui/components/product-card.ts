@@ -63,7 +63,11 @@ export interface TalqynProductCard {
 /** Marks the site's card elements among the children of the screen's element. */
 const SITE_CARD_ATTRIBUTE = 'data-talqyn-card';
 
-/** The score, the stars, and the review count — or "no reviews". */
+function showsRating(product: TalqynProduct): boolean {
+  return (product.rating ?? 0) > 0 && product.reviewsCount > 0;
+}
+
+/** The score, the stars, and the review count. */
 class TalqynRatingView {
   readonly element: HTMLDivElement;
   private readonly score = h('span', 'tq-rating-score tq-font-caption-bold');
@@ -74,7 +78,7 @@ class TalqynRatingView {
 
   constructor(
     private readonly theme: TalqynTheme,
-    private readonly strings: TalqynUiStrings,
+    strings: TalqynUiStrings,
   ) {
     // The score is written the way the copy's language writes a number: `4,8` on a Russian screen,
     // whatever the browser is set to. A browser without data for the copy's locale — Chrome ships none
@@ -85,16 +89,17 @@ class TalqynRatingView {
     this.element = h('div', 'tq-rating', [this.score, this.starsGroup, this.reviews]);
   }
 
-  update(rating: number | undefined, reviews: number): void {
-    const hasRating = (rating ?? 0) > 0 && reviews > 0;
-    setText(this.score, this.formatter.format(rating ?? 0));
-    setHidden(this.score, !hasRating);
-    setHidden(this.starsGroup, !hasRating);
-    const filled = Math.round(rating ?? 0);
+  update(product: TalqynProduct, keepsEmptyLine: boolean): void {
+    const shows = showsRating(product);
+    setHidden(this.element, !shows && !keepsEmptyLine);
+    for (const part of [this.score, this.starsGroup, this.reviews]) setHidden(part, !shows);
+    if (!shows || product.rating === undefined) return;
+    setText(this.score, this.formatter.format(product.rating));
+    const filled = Math.round(product.rating);
     this.stars.forEach((star, index) => {
       setIcon(star, index < filled ? this.theme.icons.ratingStarFilled : this.theme.icons.ratingStar);
     });
-    setText(this.reviews, hasRating ? `(${reviews})` : this.strings.noReviews);
+    setText(this.reviews, `(${product.reviewsCount})`);
   }
 }
 
@@ -172,7 +177,9 @@ class TalqynSdkProductCard implements TalqynProductCard {
     const { price, strings } = this.context;
     this.image.set(product.imageUrl, imageSize(this.context, this.placement));
     setText(this.title, product.title);
-    this.rating.update(product.rating, product.reviewsCount);
+    // A catalog without ratings looks like a product nobody reviewed, so no "no reviews". A vertical card keeps
+    // the empty line to match its neighbours' height; a row gives it back.
+    this.rating.update(product, this.placement !== 'row');
 
     const hasPrice = (product.price ?? 0) > 0;
     setHidden(this.price, !hasPrice);
